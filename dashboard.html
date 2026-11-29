@@ -210,25 +210,55 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+function withDeadline(operation, message, milliseconds=15000){
+  let timer;
+  return Promise.race([
+    operation,
+    new Promise((_, reject) => { timer=setTimeout(() => reject(new Error(message)), milliseconds); })
+  ]).finally(() => clearTimeout(timer));
+}
+
+async function dashboardRequest(url, options={}){
+  const controller=new AbortController();
+  try {
+    return await withDeadline((async () => {
+      const response=await fetch(url, {...options, signal:controller.signal, cache:'no-store'});
+      const body=await response.text();
+      let data;
+      try { data=JSON.parse(body); }
+      catch { throw new Error('O servidor não conseguiu responder. Clique em Atualizar para tentar novamente.'); }
+      return {ok:response.ok, status:response.status, json:async () => data};
+    })(), 'A consulta demorou demais. Clique em Atualizar para tentar novamente.', 30000);
+  } finally { controller.abort(); }
+}
+
 async function init(){
-  const { data: { session } } = await sb.auth.getSession();
-  if(!session){ showLogin(); return; }
-  currentSession = session;
-  showDashboard();
-  startAutoRefresh();
-  await loadMetrics();
+  try {
+    const { data: { session }, error } = await withDeadline(sb.auth.getSession(), 'Não foi possível recuperar sua sessão. Recarregue a página e entre novamente.');
+    if(error) throw error;
+    if(!session){ showLogin(); return; }
+    currentSession = session;
+    showDashboard();
+    startAutoRefresh();
+    await loadMetrics();
+  } catch(error) {
+    showLogin();
+    setError('login-error', error.message);
+  }
 }
 
 async function login(){
   setError('login-error', '');
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if(error){ setError('login-error', 'Não foi possível entrar. Verifique email, senha e permissão de admin.'); return; }
-  currentSession = data.session;
-  showDashboard();
-  startAutoRefresh();
-  await loadMetrics();
+  try {
+    const { data, error } = await withDeadline(sb.auth.signInWithPassword({ email, password }), 'O login demorou demais. Tente novamente.');
+    if(error){ setError('login-error', 'Não foi possível entrar. Verifique email, senha e permissão de admin.'); return; }
+    currentSession = data.session;
+    showDashboard();
+    startAutoRefresh();
+    await loadMetrics();
+  } catch(error) { setError('login-error', error.message); }
 }
 
 async function refreshMetrics(){
@@ -245,7 +275,7 @@ async function logout(){
 }
 
 async function getActiveSession(){
-  const { data: { session }, error } = await sb.auth.getSession();
+  const { data: { session }, error } = await withDeadline(sb.auth.getSession(), 'Não foi possível recuperar sua sessão. Recarregue a página e entre novamente.');
   if(error) throw error;
   if(session){
     currentSession = session;
@@ -253,7 +283,7 @@ async function getActiveSession(){
   }
 
   if(currentSession && currentSession.refresh_token){
-    const refreshed = await sb.auth.refreshSession({ refresh_token: currentSession.refresh_token });
+    const refreshed = await withDeadline(sb.auth.refreshSession({ refresh_token: currentSession.refresh_token }), 'Não foi possível renovar sua sessão. Recarregue a página e entre novamente.');
     if(refreshed.error) throw refreshed.error;
     currentSession = refreshed.data.session;
     return currentSession;
@@ -269,27 +299,33 @@ async function loadMetrics(){
   document.getElementById('status').textContent = 'Atualizando métricas...';
   try{
     const session = await getActiveSession();
-    if(!session){ showLogin(); return; }
+    if(!session){ showLogin(); setError('login-error', 'Sua sessão expirou. Entre novamente para abrir o painel.'); return; }
 
-    let resp = await fetch('/api/dashboard-metrics', {
+    let resp = await dashboardRequest('/api/dashboard-metrics', {
       headers: { Authorization: `Bearer ${session.access_token}` }
     });
 
     if(resp.status === 401 && currentSession && currentSession.refresh_token){
-      const refreshed = await sb.auth.refreshSession({ refresh_token: currentSession.refresh_token });
+      const refreshed = await withDeadline(sb.auth.refreshSession({ refresh_token: currentSession.refresh_token }), 'Não foi possível renovar sua sessão. Recarregue a página e entre novamente.');
       if(!refreshed.error && refreshed.data.session){
         currentSession = refreshed.data.session;
-        resp = await fetch('/api/dashboard-metrics', {
+        resp = await dashboardRequest('/api/dashboard-metrics', {
           headers: { Authorization: `Bearer ${currentSession.access_token}` }
         });
       }
     }
 
+    if(resp.status === 401){
+      currentSession=null;
+      showLogin();
+      setError('login-error', 'Sua sessão expirou. Entre novamente para abrir o painel.');
+      return;
+    }
     const data = await resp.json();
     if(!resp.ok) throw new Error(data.error || 'Erro ao carregar dashboard');
     metrics = data;
     render();
-    await loadPendingReports(session);
+    void loadPendingReports(currentSession);
   } catch(e){
     setError('dashboard-error', e.message);
     document.getElementById('status').textContent = 'Falha ao carregar';
@@ -531,7 +567,7 @@ async function loadPendingReports(session=currentSession){
   setError('reports-error','');
   try{
     if(!session?.access_token) return;
-    const resp=await fetch('/api/moderacao-admin',{headers:{Authorization:`Bearer ${session.access_token}`}});
+    const resp=await dashboardRequest('/api/moderacao-admin',{headers:{Authorization:`Bearer ${session.access_token}`}});
     const data=await resp.json();
     if(!resp.ok) throw new Error(data.error||'Erro ao carregar denúncias');
     pendingReports=data.denuncias||[];
@@ -573,7 +609,7 @@ async function moderateReport(id,action){
   try{
     const session=await getActiveSession();
     if(!session) throw new Error('Sessão expirada.');
-    const resp=await fetch('/api/moderacao-admin',{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({id,action,note})});
+    const resp=await dashboardRequest('/api/moderacao-admin',{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:`Bearer ${session.access_token}`},body:JSON.stringify({id,action,note})});
     const data=await resp.json();
     if(!resp.ok) throw new Error(data.error||'Erro ao moderar denúncia');
     pendingReports=pendingReports.filter(item=>item.id!==id);
