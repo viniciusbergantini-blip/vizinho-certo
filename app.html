@@ -1651,13 +1651,42 @@ function voltarCadastroConta({track=true}={}){
   if(track) trackCadastro('signup_account_back');
 }
 
+let recuperacaoEmAndamento=false;
+let proximaRecuperacaoEm=0;
+try { proximaRecuperacaoEm=Number(localStorage.getItem('vc_recovery_after'))||0; } catch {}
+function aguardarRecuperacao(milliseconds){
+  proximaRecuperacaoEm=Date.now()+milliseconds;
+  try { localStorage.setItem('vc_recovery_after',String(proximaRecuperacaoEm)); } catch {}
+}
 async function recuperarSenha(){
-  const email = document.getElementById('login-email').value.trim();
-  if(!email || !email.includes('@')){ toast('Digite seu email primeiro!'); return; }
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: 'https://www.vizinhocerto.com.br' });
-  if(error){ toast('Erro: ' + error.message); return; }
-  trackCadastro('password_recovery_requested',{status:'request_accepted'});
-  toast('Email de recuperação enviado! Verifique sua caixa. 📬');
+  const campo=document.getElementById('login-email');
+  const email=campo.value.trim();
+  if(!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (campo.checkValidity && !campo.checkValidity())){
+    toast('Confira o e-mail digitado antes de pedir a recuperação.'); return;
+  }
+  if(recuperacaoEmAndamento){ toast('Seu pedido está sendo processado. Aguarde.'); return; }
+  try { proximaRecuperacaoEm=Math.max(proximaRecuperacaoEm,Number(localStorage.getItem('vc_recovery_after'))||0); } catch {}
+  const segundos=Math.ceil((proximaRecuperacaoEm-Date.now())/1000);
+  if(segundos>0){ toast('Aguarde '+segundos+' segundos antes de pedir outro e-mail.'); return; }
+  recuperacaoEmAndamento=true;
+  aguardarRecuperacao(60000);
+  try {
+    const { error }=await sb.auth.resetPasswordForEmail(email,{redirectTo:'https://www.vizinhocerto.com.br'});
+    if(error){
+      const code=String(error.code||'');
+      if(error.status===429 || code==='over_email_send_rate_limit' || code==='over_request_rate_limit'){
+        aguardarRecuperacao(300000);
+        toast('O envio atingiu o limite. Aguarde alguns minutos. Se persistir, fale com vizinhocerto1@gmail.com.');
+      } else {
+        toast('Não foi possível solicitar a recuperação agora. Tente mais tarde ou fale com vizinhocerto1@gmail.com.');
+      }
+      return;
+    }
+    trackCadastro('password_recovery_requested',{status:'request_accepted'});
+    toast('Se este e-mail estiver cadastrado, você receberá as instruções. Confira também o spam e evite repetir o pedido.');
+  } catch {
+    toast('Não foi possível concluir o pedido. Confira sua conexão e aguarde antes de tentar novamente.');
+  } finally { recuperacaoEmAndamento=false; }
 }
 
 function codigoErroAuth(error){
