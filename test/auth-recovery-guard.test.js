@@ -1,6 +1,20 @@
 const test=require('node:test');const assert=require('node:assert/strict');const vm=require('node:vm');const fs=require('node:fs');
 const html=fs.readFileSync(require('node:path').join(__dirname,'../app.html'),'utf8');
 const code=html.slice(html.indexOf('let recuperacaoEmAndamento='),html.indexOf('function codigoErroAuth'));
+
+test('landing passes the recovery fragment intact to the app before analytics initializes', () => {
+  const landing = fs.readFileSync(require('node:path').join(__dirname, '../index.html'), 'utf8');
+  const firstScript = landing.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const redirects = [];
+  const location = { hash: '#access_token=test&refresh_token=test%2Btoken&type=recovery', replace: url => redirects.push(url) };
+  const context = { URLSearchParams, window: { location } };
+  vm.runInNewContext(firstScript, context);
+  assert.deepEqual(redirects, ['/app' + location.hash]);
+  for (const hash of ['', '#type=recovery', '#access_token=test&type=signup']) {
+    vm.runInNewContext(firstScript, { URLSearchParams, window: { location: { ...location, hash } } });
+  }
+  assert.equal(redirects.length, 1);
+});
 function setup(result){
  let calls=0;let now=1000000;const messages=[];const values=new Map();
  const ctx=vm.createContext({Date:{now:()=>now},localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)},document:{getElementById:()=>({value:'teste@example.com',checkValidity:()=>true})},toast:m=>messages.push(m),trackCadastro(){},sb:{auth:{resetPasswordForEmail:()=>{calls++;return result();}}}});

@@ -922,6 +922,16 @@ let googlePlayServicePromise=null;
 const VAPID_PUBLIC_KEY = 'BOto1nQHk0YOlsxXe38vEb8OJRvpvX_H-14FSURRIltLVnzt40m7pyh7dwWETdzhvWo8Xk_J6nOll8kQp1Jy8NY';
 
 let modoRecuperacaoSenha = false;
+sb.auth.onAuthStateChange((event) => {
+  if (event === 'PASSWORD_RECOVERY') {
+    modoRecuperacaoSenha = true;
+    irTela('t-nova-senha');
+  }
+  if (event === 'SIGNED_OUT') {
+    modoRecuperacaoSenha = false;
+    irTela('t-bv');
+  }
+});
 
 function getAnalyticsSessionId(){
   const key = 'vc_session_id';
@@ -1497,12 +1507,6 @@ window.addEventListener('DOMContentLoaded', async () => {
     }
   }
   aplicarLandingSignupPrefill();
-
-  sb.auth.onAuthStateChange(async (event, session) => {
-    if(event === 'SIGNED_OUT'){ modoRecuperacaoSenha=false; irTela('t-bv'); return; }
-    if(event === 'PASSWORD_RECOVERY'){ modoRecuperacaoSenha = true; irTela('t-nova-senha'); return; }
-    if(event === 'SIGNED_IN' && modoRecuperacaoSenha) return;
-  });
 
   try {
     const { data: { session } } = await sb.auth.getSession();
