@@ -279,7 +279,7 @@
   .nitem{flex:1;padding:12px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--texto-muted);cursor:pointer;}
   .nitem.at{color:var(--verde);}
   .nitem svg{width:22px;height:22px;}
-  .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--texto);color:var(--creme);padding:10px 20px;border-radius:20px;font-size:13px;opacity:0;transition:all .3s;z-index:500;white-space:nowrap;}
+  .toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--texto);color:var(--creme);padding:10px 20px;border-radius:20px;font-size:13px;opacity:0;transition:all .3s;z-index:500;width:max-content;max-width:min(420px,calc(100vw - 32px));box-sizing:border-box;text-align:center;overflow-wrap:anywhere;}
   .toast.vis{opacity:1;transform:translateX(-50%) translateY(0);}
   .srv-header{background:linear-gradient(135deg,#2D6A4F,#52B788);padding:1.25rem;margin-bottom:1rem;border-radius:var(--radius);}
   .srv-header h2{font-family:"Fraunces",serif;font-size:20px;color:white;margin-bottom:4px;}
@@ -1687,7 +1687,7 @@ async function recuperarSenha(){
       return;
     }
     trackCadastro('password_recovery_requested',{status:'request_accepted'});
-    toast('Se este e-mail estiver cadastrado, você receberá as instruções. Confira também o spam e evite repetir o pedido.');
+    toast('Se o e-mail estiver cadastrado, confira a caixa de entrada e o spam.');
   } catch {
     toast('Não foi possível concluir o pedido. Confira sua conexão e aguarde antes de tentar novamente.');
   } finally { recuperacaoEmAndamento=false; }
