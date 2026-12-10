@@ -29,6 +29,7 @@ const mimeTypes = {
   '.webp': 'image/webp',
 };
 const publicStaticFiles = new Set([
+  '/cadastro-concluido.html', '/meta-pixel.js',
   '/index.html', '/app.html', '/dashboard.html', '/saojoao.html', '/maringa.html',
   '/londrina.html', '/indaiatuba.html', '/offline.html', '/app-runtime.js',
   '/privacidade.html', '/termos.html', '/excluir-conta.html', '/legal.css',
@@ -39,8 +40,9 @@ const publicStaticFiles = new Set([
 
 const server = http.createServer(async (req, res) => {
   try {
-    setSecurityHeaders(res);
     const url = new URL(req.url, `http://${req.headers.host}`);
+
+    setSecurityHeaders(res, url.pathname);
 
     if (url.pathname.startsWith('/api/')) {
       req.query = Object.fromEntries(url.searchParams.entries());
@@ -65,6 +67,7 @@ server.listen(port, host, () => {
 
 function serveStatic(requestPath, res) {
   let filePath = requestPath;
+  if (filePath === '/cadastro-concluido') filePath = '/cadastro-concluido.html';
   if (filePath === '/') filePath = '/index.html';
   if (filePath === '/app' || filePath.startsWith('/app/')) filePath = '/app.html';
   if (filePath.startsWith('/cadastro-saojoao')) filePath = '/app.html';
@@ -194,14 +197,20 @@ function readJsonBody(req) {
   });
 }
 
-function setSecurityHeaders(res) {
+function setSecurityHeaders(res, pathname) {
+  const metaPage = ['/', '/saojoao', '/maringa', '/londrina', '/indaiatuba', '/cadastro-concluido'].includes(pathname);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(self), microphone=(), payment=(self)');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://www.clarity.ms https://cdn.vercel-insights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://xurtdibicsxmouvzfxvb.supabase.co https://*.clarity.ms https://c.bing.com; connect-src 'self' https://play.google.com/billing https://xurtdibicsxmouvzfxvb.supabase.co wss://xurtdibicsxmouvzfxvb.supabase.co https://viacep.com.br https://*.clarity.ms https://vitals.vercel-insights.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'none'");
+  const policy = "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://www.clarity.ms https://cdn.vercel-insights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://xurtdibicsxmouvzfxvb.supabase.co https://*.clarity.ms https://c.bing.com; connect-src 'self' https://play.google.com/billing https://xurtdibicsxmouvzfxvb.supabase.co wss://xurtdibicsxmouvzfxvb.supabase.co https://viacep.com.br https://*.clarity.ms https://vitals.vercel-insights.com; worker-src 'self' blob:; manifest-src 'self'; frame-src 'none'";
+  res.setHeader('Content-Security-Policy', metaPage ? policy
+    .replace('https://cdn.vercel-insights.com;', 'https://cdn.vercel-insights.com https://connect.facebook.net;')
+    .replace('https://c.bing.com;', 'https://c.bing.com https://www.facebook.com;')
+    .replace('https://vitals.vercel-insights.com;', 'https://vitals.vercel-insights.com https://www.facebook.com https://connect.facebook.net;') : policy);
+  if (metaPage) res.setHeader('Referrer-Policy', 'no-referrer');
 }
 
 function loadEnv(filePath) {

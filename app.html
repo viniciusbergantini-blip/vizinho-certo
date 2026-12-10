@@ -1885,7 +1885,7 @@ async function irRaio(){
     E.nome = apelido; E.apelido = apelido;
     E.raio = 500;
     faseCadastro = 'profile';
-    await irFeed();
+    await irFeed({ novoCadastroConfirmado: cadastroNovoConfirmado(authData, acceptedAt) });
     btn.disabled=false; btn.textContent='Criar conta e ver minha vizinhança →';
   } catch(e) {
     const eventoFalha = faseCadastro === 'profile' ? 'profile_failed' : faseCadastro === 'auth' ? 'signup_auth_failed' : 'signup_location_failed';
@@ -2725,7 +2725,14 @@ function atuRaio(v){
 }
 function setR(v,el){document.getElementById('rs').value=v;document.querySelectorAll('.rc3').forEach(c=>c.classList.remove('ativo'));el.classList.add('ativo');atuRaio(v);}
 
-async function irFeed(){
+function cadastroNovoConfirmado(authData, requestedAt) {
+  const user = authData?.user;
+  return Boolean(user?.id && authData.session?.user?.id === user.id
+    && Array.isArray(user.identities) && user.identities.length > 0
+    && Math.abs(Date.parse(user.created_at) - Date.parse(requestedAt)) < 120000);
+}
+
+async function irFeed({ novoCadastroConfirmado = false } = {}){
   const { data: { session } } = await sb.auth.getSession();
   const uid = E.userId || (session && session.user.id);
   if(!uid){ irTela('t-bv'); return; }
@@ -2754,6 +2761,7 @@ async function irFeed(){
   localStorage.removeItem('vc_landing_source_city');
   localStorage.removeItem('vc_landing_source');
   localStorage.removeItem('vc_landing_signup_prefill');
+  if (novoCadastroConfirmado && session?.user?.id === uid && abrirConfirmacaoMarketing()) return true;
   await carregarPerfil(uid);
   await carregarPosts();
   irTela('t-feed');
@@ -2761,6 +2769,22 @@ async function irFeed(){
   sincronizarNotificacoesConcedidas();
   agendarOnboarding();
   return true;
+}
+
+function abrirConfirmacaoMarketing() {
+  try {
+    if (localStorage.getItem('vc_marketing_consent_v1') !== 'granted') return false;
+    sessionStorage.setItem('vc_meta_registration_ready_v1', String(Date.now() + 30000));
+    const link = document.createElement('a');
+    link.href = '/cadastro-concluido';
+    link.rel = 'noreferrer';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function irTela(id){

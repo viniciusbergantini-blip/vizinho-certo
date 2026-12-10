@@ -5,6 +5,8 @@ const root = path.resolve(__dirname, '..');
 const output = path.resolve(root, 'public');
 const publicFiles = [
   'index.html',
+  'cadastro-concluido.html',
+  'meta-pixel.js',
   'app.html',
   'dashboard.html',
   'saojoao.html',

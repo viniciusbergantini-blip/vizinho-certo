@@ -23,7 +23,7 @@
 <script defer src="https://cdn.vercel-insights.com/v1/script.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
 <script defer src="/landing-session.js"></script>
-<script defer src="/landing-analytics.js"></script>
+<script defer src="/landing-analytics.js"></script><script defer src="/meta-pixel.js"></script>
 <script defer src="/landing-page.js"></script>
 </head>
 <body>
@@ -56,7 +56,15 @@
   <section class="trust"><div class="wrap"><div class="eyebrow">Privacidade primeiro</div><h2>Sua localização serve para aproximar, não para expor.</h2><div class="trust-list"><div class="trust-item"><span>🔒</span><div><b>Sua casa não aparece</b><p>Outras pessoas veem apenas uma distância aproximada.</p></div></div><div class="trust-item"><span>🎯</span><div><b>Você escolhe o alcance</b><p>Acompanhe somente o conteúdo da área que faz sentido para você.</p></div></div></div><a class="primary-cta" href="/app" data-landing-cta data-position="trust">Ver minha vizinhança grátis →</a></div></section>
   <section class="final"><div class="wrap"><h2>Comece pela sua rua.</h2><p>Cadastro gratuito em cerca de 1 minuto. Sem telefone, sem spam.</p><a class="primary-cta" href="/app" data-landing-cta data-position="final">Ver minha vizinhança gratuitamente →</a></div></section>
 </main>
-<footer><div class="logo">Vizinho<span>Certo</span></div><p>Sua rua. Seus vizinhos. Do seu jeito.</p><p class="footer-links"><a href="/privacidade">Privacidade</a> · <a href="/termos">Termos</a> · <a href="/excluir-conta">Excluir conta</a></p></footer>
+<footer><div class="logo">Vizinho<span>Certo</span></div><p>Sua rua. Seus vizinhos. Do seu jeito.</p><p class="footer-links"><a href="/privacidade">Privacidade</a> · <a href="/termos">Termos</a> · <a href="/excluir-conta">Excluir conta</a></p><button type="button" class="marketing-open" data-marketing-open>Preferências de marketing</button>
+<section class="marketing-panel" data-marketing-panel hidden aria-label="Preferências de marketing">
+  <p>Se você permitir, usamos o Meta Pixel para medir campanhas. Você pode mudar sua escolha a qualquer momento. <a href="/privacidade#marketing">Saiba mais</a></p>
+  <p data-marketing-status role="status"></p>
+  <div class="marketing-actions">
+    <button type="button" data-marketing-choice="denied">Recusar marketing</button>
+    <button type="button" data-marketing-choice="granted">Aceitar marketing</button>
+  </div>
+</section></footer>
 <a class="sticky-cta" href="/app" data-landing-cta data-position="sticky">Ver minha vizinhança grátis →</a>
 </body>
 </html>
