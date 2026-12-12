@@ -111,11 +111,13 @@
     const panel = document.querySelector('[data-marketing-panel]');
     const open = document.querySelector('[data-marketing-open]');
     const status = panel?.querySelector('[data-marketing-status]');
+    let openedFromFooter = false;
     const refresh = () => {
       if (status) status.textContent = consent() === 'granted' ? 'Marketing autorizado.' : 'Marketing desativado.';
     };
 
     open?.addEventListener('click', () => {
+      openedFromFooter = true;
       panel.hidden = false;
       panel.querySelector('button').focus();
     });
@@ -134,7 +136,7 @@
       refresh();
       if (isLanding) {
         panel.hidden = true;
-        open?.focus();
+        if (openedFromFooter) open.focus();
       }
     });
     if (panel && isLanding && consent() === null) panel.hidden = false;
