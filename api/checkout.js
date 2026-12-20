@@ -146,11 +146,18 @@ async function processarCompraGooglePlay(req, res, sb, auth) {
   if (compra.purchaseState === 'PENDING') {
     return res.status(409).json({ error: 'O pagamento ainda esta pendente na Google Play', code: 'PURCHASE_PENDING' });
   }
+  if (compra.purchaseState === 'CANCELLED') {
+    return res.status(409).json({ error: 'A compra anterior foi cancelada. Toque em Pagar e publicar para tentar uma nova compra.', code: 'PURCHASE_CANCELLED' });
+  }
   if (compra.purchaseState !== 'PURCHASED') {
     return res.status(409).json({ error: 'A Google Play nao confirmou esta compra', code: 'PURCHASE_NOT_CONFIRMED' });
   }
-  if (compra.consumptionState === 'CONSUMPTION_STATE_CONSUMED' && !registro?.anuncio_id) {
-    return res.status(409).json({ error: 'Esta compra ja foi utilizada', code: 'PURCHASE_ALREADY_CONSUMED' });
+  if (compra.consumptionState === 'CONSUMPTION_STATE_CONSUMED' || registro?.status === 'consumida') {
+    return res.status(409).json({ error: 'Esta compra já foi usada. Toque em Pagar e publicar para fazer uma nova compra.', code: 'PURCHASE_ALREADY_CONSUMED' });
+  }
+  if (registro?.status === 'publicada' && !registro.anuncio_id) {
+    await consumirCompra({ productId, purchaseToken });
+    return res.status(409).json({ error: 'A compra do anúncio anterior foi finalizada. Toque em Pagar e publicar para começar outra.', code: 'PURCHASE_ALREADY_CONSUMED' });
   }
 
   if (!registro) {
@@ -194,6 +201,13 @@ async function processarCompraGooglePlay(req, res, sb, auth) {
     } catch (error) {
       console.error('Google Play consume error:', error);
     }
+  }
+
+  if (publicacao.duplicated && !publicacao.active) {
+    if (!consumed) {
+      return res.status(503).json({ error: 'O anúncio anterior está encerrado. Tente finalizar a compra anterior novamente em instantes.' });
+    }
+    return res.status(409).json({ error: 'A compra do anúncio anterior foi finalizada. Toque em Pagar e publicar para começar outra.', code: 'PURCHASE_ALREADY_CONSUMED' });
   }
 
   return res.json({ paid: true, consumed, provider: 'google_play', ...publicacao });

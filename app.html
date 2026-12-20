@@ -3107,7 +3107,7 @@ async function renderServicos(recarregar=true){
   const meusCards=meusAnunciosCache.map(s=>cardServico(s,true)).join('');
   const meusHtml=meusAnunciosCache.length?`<section class="srv-meus"><div class="srv-meus-titulo">Meus anúncios</div><div class="srv-meus-sub">Edite ou exclua o que você publicou.</div>${meusCards}</section>`:'';
   const blocoAnuncio='<div class="srv-anunciar"><p><strong>Você é prestador ou comerciante?</strong><br>Planos a partir de <strong>R$ 9,90</strong> — seja encontrado por clientes próximos.</p><button class="srv-btn-anunciar" onclick="abrirAnun()">Quero anunciar aqui →</button></div>';
-  el.innerHTML=`<div style="padding:1rem 1rem 5rem;"><div class="srv-header"><h2>Encontre serviços no seu bairro</h2><p>Busque uma profissão, veja as avaliações e fale direto pelo WhatsApp.</p></div>${renderControleLocalizacao()}${avisoLocalizacao}${meusHtml}<div class="srv-search"><input id="srv-search-input" type="search" value="${htmlSeguro(servicoBusca)}" placeholder="Ex: eletricista, diarista, comércio..." oninput="atualizarBuscaServicos(this.value)" aria-label="Buscar serviços"><span>🔎</span></div><div class="srv-cats">${cats}</div>${blocoAnuncio}<div class="srv-grid" id="srv-grid"></div></div>`;
+  el.innerHTML=`<div style="padding:1rem 1rem 5rem;"><div class="srv-header"><h2>Encontre serviços no seu bairro</h2><p>Busque uma profissão, veja as avaliações e fale direto pelo WhatsApp.</p></div><div class="srv-anunciar"><button type="button" class="srv-btn-anunciar" onclick="abrirAnun()">Anunciar meu serviço →</button></div>${renderControleLocalizacao()}${avisoLocalizacao}${meusHtml}<div class="srv-search"><input id="srv-search-input" type="search" value="${htmlSeguro(servicoBusca)}" placeholder="Ex: eletricista, diarista, comércio..." oninput="atualizarBuscaServicos(this.value)" aria-label="Buscar serviços"><span>🔎</span></div><div class="srv-cats">${cats}</div>${blocoAnuncio}<div class="srv-grid" id="srv-grid"></div></div>`;
   renderListaServicos();
 }
 
@@ -3376,6 +3376,7 @@ async function excluirAnuncio(id,fecharModal=false){
 
 const anunState={tipo:'',icon:'',nome:'',desc:'',tel:'',plano_id:'',plano_nome:'',beneficios:'',dias:0,preco:0,play_product_id:'',play_preco:'',pgto:'cartao'};
 let preparoGooglePlay=null;
+const comprasPlayEncerradas=new Set();
 function abrirAnun(){
   document.getElementById('manun').classList.add('ab');anunStep(1);
 }
@@ -3541,10 +3542,11 @@ async function prepararCompraGooglePlay(){
 async function localizarCompraGooglePlay(productId){
   const service=await obterServicoGooglePlay();
   const compras=await service.listPurchases();
-  return compras.find(compra=>compra.itemId===productId && compra.purchaseToken)?.purchaseToken || null;
+  return compras.find(compra=>compra.itemId===productId && compra.purchaseToken && !comprasPlayEncerradas.has(compra.purchaseToken))?.purchaseToken || null;
 }
 
-async function confirmarCompraGooglePlay({accessToken,productId,purchaseToken},anuncio){
+async function confirmarCompraGooglePlay(preparo,anuncio){
+  const {accessToken,productId,purchaseToken}=preparo;
   const resp=await fetch(apiUrl('/api/checkout'),{
     method:'POST',
     headers:{'Content-Type':'application/json',Authorization:`Bearer ${accessToken}`},
@@ -3556,7 +3558,15 @@ async function confirmarCompraGooglePlay({accessToken,productId,purchaseToken},a
     })
   });
   const resultado=await resp.json();
-  if(!resp.ok||!resultado.published) throw new Error(resultado.error||'Não foi possível confirmar a compra.');
+  if(['PURCHASE_CANCELLED','PURCHASE_ALREADY_CONSUMED'].includes(resultado.code)){
+    comprasPlayEncerradas.add(purchaseToken);
+    preparo.purchaseToken=null;
+  }
+  if(!resp.ok||!resultado.published){
+    const error=new Error(resultado.error||'Não foi possível confirmar a compra.');
+    error.compraEncerrada=Boolean(purchaseToken && comprasPlayEncerradas.has(purchaseToken));
+    throw error;
+  }
   return resultado;
 }
 
@@ -3585,7 +3595,7 @@ async function finalizarCompraGooglePlay(preparo){
     resultado=await confirmarCompraGooglePlay(preparo,anuncio);
   }catch(error){
     try{await paymentResponse.complete('fail');}catch(_){}
-    if(!preparo.purchaseToken && preparoGooglePlay===preparo) preparoGooglePlay=null;
+    if(!preparo.purchaseToken && preparoGooglePlay===preparo && !error.compraEncerrada) preparoGooglePlay=null;
     throw error;
   }
   try{await paymentResponse.complete('success');}catch(_){}
